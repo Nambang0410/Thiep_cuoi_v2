@@ -1,0 +1,335 @@
+(() => {
+  const cfg = window.WEDDING_CONFIG;
+  const toastEl = document.getElementById("toast");
+  const toastMsg = document.getElementById("toastMessage");
+  const toastClose = document.getElementById("toastClose");
+  let toastTimer = null;
+
+  function hideToast() {
+    if (!toastEl) return;
+    toastEl.hidden = true;
+    toastEl.classList.remove("is-success", "is-error");
+  }
+
+  window.showWeddingToast = function showWeddingToast(message, type = "success") {
+    if (!toastEl || !toastMsg) return;
+    window.clearTimeout(toastTimer);
+    toastMsg.textContent = message;
+    toastEl.classList.remove("is-success", "is-error");
+    toastEl.classList.add(type === "error" ? "is-error" : "is-success");
+    toastEl.hidden = false;
+    toastTimer = window.setTimeout(hideToast, 6500);
+  };
+
+  toastClose?.addEventListener("click", hideToast);
+
+  function initCeremony() {
+    if (!cfg || !cfg.event) return;
+    const { isoStart, durationMinutes, venueName, venueAddress, googleMapsUrl } = cfg.event;
+    const weekdayEl = document.getElementById("ceremonyWeekday");
+    const venueNameEl = document.getElementById("venueName");
+    const venueAddressEl = document.getElementById("venueAddress");
+    const venueNoteEl = document.getElementById("venueStatusNote");
+    const mapBtn = document.getElementById("mapBtn");
+    const calendarBtn = document.getElementById("calendarBtn");
+
+    const startDate = new Date(isoStart);
+    if (!Number.isNaN(startDate.getTime()) && weekdayEl) {
+      const weekdays = ["CHỦ NHẬT", "THỨ HAI", "THỨ BA", "THỨ TƯ", "THỨ NĂM", "THỨ SÁU", "THỨ BẢY"];
+      const vnShort = new Intl.DateTimeFormat("en-US", {
+        timeZone: cfg.event.timezone || "Asia/Ho_Chi_Minh",
+        weekday: "short"
+      }).format(startDate);
+      const mapDay = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+      weekdayEl.textContent = weekdays[mapDay[vnShort] ?? startDate.getDay()];
+    }
+
+    const hasVenue = Boolean(venueName && venueName.trim());
+    if (venueNameEl) venueNameEl.textContent = hasVenue ? venueName : "Thông tin địa điểm sẽ được cập nhật";
+    if (venueAddressEl) {
+      venueAddressEl.textContent =
+        venueAddress && venueAddress.trim() ? venueAddress : "Thông tin địa điểm sẽ được cập nhật";
+    }
+    venueNoteEl?.classList.toggle("hidden", hasVenue);
+
+    if (mapBtn) {
+      if (googleMapsUrl && googleMapsUrl.trim()) {
+        mapBtn.href = googleMapsUrl;
+      } else {
+        mapBtn.href = "#rsvp";
+        mapBtn.addEventListener("click", (e) => {
+          if (mapBtn.getAttribute("href") === "#rsvp") {
+            e.preventDefault();
+            window.showWeddingToast("Thông tin địa điểm sẽ được cập nhật", "error");
+          }
+        });
+      }
+    }
+
+    if (calendarBtn && !Number.isNaN(startDate.getTime())) {
+      const mins = Number(durationMinutes) > 0 ? Number(durationMinutes) : 120;
+      const endDate = new Date(startDate.getTime() + mins * 60000);
+      const fmt = (d) => d.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
+      const title = encodeURIComponent(`Lễ Cưới ${cfg.coupleDisplayName || "Phương Nam & Hà Thu"}`);
+      const location = encodeURIComponent(venueAddress || venueName || "Thông tin địa điểm sẽ được cập nhật");
+      const details = encodeURIComponent("Trân trọng kính mời bạn đến chung vui cùng Phương Nam & Hà Thu.");
+      calendarBtn.href = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${title}&dates=${fmt(startDate)}/${fmt(endDate)}&details=${details}&location=${location}`;
+    }
+  }
+
+  function initCeremonyCalendar() {
+    const grid = document.getElementById("weddingCalendarGrid");
+    if (!grid || !cfg?.event?.isoStart) return;
+
+    const target = new Date(cfg.event.isoStart);
+    if (Number.isNaN(target.getTime())) return;
+
+    const year = target.getUTCFullYear();
+    const monthIndex = target.getUTCMonth();
+    const weddingDay = target.getUTCDate();
+
+    const firstOfMonth = new Date(Date.UTC(year, monthIndex, 1));
+    const mondayOffset = (firstOfMonth.getUTCDay() + 6) % 7;
+    const daysInMonth = new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();
+
+    grid.innerHTML = "";
+
+    for (let i = 0; i < mondayOffset; i += 1) {
+      const empty = document.createElement("span");
+      empty.className = "calendar-day is-empty";
+      empty.setAttribute("aria-hidden", "true");
+      grid.appendChild(empty);
+    }
+
+    for (let day = 1; day <= daysInMonth; day += 1) {
+      const cell = document.createElement("span");
+      cell.className = "calendar-day";
+      cell.textContent = String(day);
+      if (day === weddingDay) {
+        cell.classList.add("is-wedding-day");
+        cell.setAttribute("aria-current", "date");
+        cell.title = `Ngày cưới: ${day}/${monthIndex + 1}/${year}`;
+      }
+      grid.appendChild(cell);
+    }
+  }
+
+  function initGiftModal() {
+
+    const customEnvImg = document.getElementById("giftEnvelopeCustomImg");
+    const svgEnvs = Array.from(document.querySelectorAll(".gift-env"));
+    if (customEnvImg) {
+      customEnvImg.addEventListener("load", () => {
+        customEnvImg.classList.remove("hidden");
+        svgEnvs.forEach((svg) => svg.classList.add("hidden"));
+      });
+      customEnvImg.addEventListener("error", () => {
+        customEnvImg.classList.add("hidden");
+        svgEnvs.forEach((svg) => svg.classList.remove("hidden"));
+      });
+    }
+    const giftsCfg = cfg?.gifts || {};
+    const footerBtn = document.getElementById("footerGiftBtn");
+    const modal = document.getElementById("giftModal");
+    const closeBtn = document.getElementById("giftCloseBtn");
+    const panelsEl = document.getElementById("giftPanels");
+    const titleEl = document.getElementById("giftModalTitle");
+    const tabs = Array.from(document.querySelectorAll(".gift-tab"));
+
+    if (!footerBtn || !modal || !panelsEl) return;
+
+    if (giftsCfg.enabled === false) {
+      footerBtn.classList.add("hidden");
+      return;
+    }
+
+    const btnLabelEl = footerBtn.querySelector("span:last-child");
+    if (btnLabelEl && giftsCfg.sectionButtonLabel) btnLabelEl.textContent = giftsCfg.sectionButtonLabel;
+    if (titleEl && giftsCfg.modalTitle) titleEl.textContent = giftsCfg.modalTitle;
+
+    const entries = [
+      { key: "groom", fallbackRole: "Chú rể", data: giftsCfg.groom || {} },
+      { key: "bride", fallbackRole: "Cô dâu", data: giftsCfg.bride || cfg?.gift || {} }
+    ];
+
+    panelsEl.innerHTML = "";
+
+    entries.forEach(({ key, fallbackRole, data }) => {
+      const card = document.createElement("section");
+      card.className = "gift-card-item";
+      card.dataset.giftKey = key;
+
+      const roleTitle = document.createElement("h3");
+      roleTitle.className = "gift-card-role";
+      roleTitle.textContent = data.label || fallbackRole;
+
+      const qrBox = document.createElement("div");
+      qrBox.className = "gift-qr-box";
+
+      const img = document.createElement("img");
+      img.src = data.qrImageSrc || `assets/images/${key}-qr.jpg`;
+      img.alt = `Mã QR mừng cưới ${fallbackRole} ${data.recipientName || ""}`.trim();
+
+      const fallback = document.createElement("p");
+      fallback.className = "gift-qr-fallback hidden";
+      fallback.textContent = `Chưa có ảnh QR tại ${img.src}`;
+
+      img.addEventListener("error", () => {
+        img.classList.add("hidden");
+        fallback.classList.remove("hidden");
+      });
+      img.addEventListener("load", () => {
+        img.classList.remove("hidden");
+        fallback.classList.add("hidden");
+      });
+
+      qrBox.append(img, fallback);
+
+      const dl = document.createElement("dl");
+      dl.className = "gift-info";
+
+      const addRow = (label, value, copyable = false) => {
+        const row = document.createElement("div");
+        const dt = document.createElement("dt");
+        dt.textContent = label;
+        const dd = document.createElement("dd");
+
+        if (copyable) {
+          dd.className = "gift-account-row";
+          const span = document.createElement("span");
+          span.textContent = value || "Đang cập nhật";
+          const copyBtn = document.createElement("button");
+          copyBtn.type = "button";
+          copyBtn.className = "gift-copy-btn";
+          copyBtn.textContent = "Sao chép";
+          copyBtn.addEventListener("click", async () => {
+            if (!value || value === "Đang cập nhật") {
+              window.showWeddingToast?.("Chưa có số tài khoản để sao chép.", "error");
+              return;
+            }
+            try {
+              await navigator.clipboard.writeText(value);
+              window.showWeddingToast?.(`Đã sao chép STK ${fallbackRole}.`, "success");
+            } catch {
+              window.showWeddingToast?.("Không thể tự sao chép, vui lòng copy thủ công.", "error");
+            }
+          });
+          dd.append(span, copyBtn);
+        } else {
+          dd.textContent = value || "Đang cập nhật";
+        }
+        row.append(dt, dd);
+        dl.appendChild(row);
+      };
+
+      addRow("Chủ tài khoản", data.recipientName);
+      addRow("Ngân hàng", data.bankName);
+      addRow("Số tài khoản", data.accountNumber, true);
+      if (data.branch?.trim()) addRow("Chi nhánh", data.branch.trim());
+      addRow("Nội dung", data.note || "Phương Nam & Hà Thu mừng cưới");
+
+      card.append(roleTitle, qrBox, dl);
+      panelsEl.appendChild(card);
+    });
+
+    const setActiveTab = (key) => {
+      tabs.forEach((tab) => {
+        const active = tab.dataset.giftTab === key;
+        tab.classList.toggle("is-active", active);
+        tab.setAttribute("aria-selected", String(active));
+      });
+      const isDesktop = window.matchMedia("(min-width: 680px)").matches;
+      panelsEl.querySelectorAll(".gift-card-item").forEach((card) => {
+        const isMatch = card.dataset.giftKey === key;
+        card.classList.toggle("hidden", !isDesktop && !isMatch);
+      });
+    };
+
+    tabs.forEach((tab) => {
+      tab.addEventListener("click", () => setActiveTab(tab.dataset.giftTab));
+    });
+
+    const openModal = (preferredKey = "groom") => {
+      setActiveTab(preferredKey);
+      modal.hidden = false;
+      document.body.style.overflow = "hidden";
+      closeBtn?.focus();
+    };
+
+    const closeModal = () => {
+      modal.hidden = true;
+      document.body.style.overflow = "";
+      footerBtn.focus();
+    };
+
+    footerBtn.addEventListener("click", () => openModal("groom"));
+    closeBtn?.addEventListener("click", closeModal);
+    modal.addEventListener("click", (e) => {
+      if (e.target === modal) closeModal();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !modal.hidden) closeModal();
+    });
+    window.addEventListener("resize", () => {
+      if (!modal.hidden) {
+        const currentTab = tabs.find((t) => t.classList.contains("is-active"))?.dataset.giftTab || "groom";
+        setActiveTab(currentTab);
+      }
+    });
+  }
+
+  function initReveal() {
+    const targets = document.querySelectorAll(".reveal");
+    if (!("IntersectionObserver" in window)) {
+      targets.forEach((el) => el.classList.add("is-visible"));
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add("is-visible");
+            observer.unobserve(entry.target);
+          }
+        });
+      },
+      { threshold: 0.12 }
+    );
+    targets.forEach((el) => observer.observe(el));
+  }
+
+  function initParallax() {
+    const media = document.getElementById("heroParallax");
+    if (!media || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    window.addEventListener(
+      "scroll",
+      () => {
+        media.style.transform = `translate3d(0, ${Math.min(window.scrollY * 0.18, 90)}px, 0)`;
+      },
+      { passive: true }
+    );
+  }
+
+  function initPetals() {
+    const layer = document.getElementById("petalLayer");
+    if (!layer || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const spawn = () => {
+      const petal = document.createElement("span");
+      petal.className = "petal";
+      petal.style.left = `${Math.random() * 100}%`;
+      const dur = 7 + Math.random() * 6;
+      petal.style.animationDuration = `${dur}s`;
+      layer.appendChild(petal);
+      window.setTimeout(() => petal.remove(), dur * 1000);
+    };
+    for (let i = 0; i < 6; i += 1) window.setTimeout(spawn, i * 500);
+    window.setInterval(spawn, 1800);
+  }
+
+  initCeremony();
+  initCeremonyCalendar();
+  initGiftModal();
+  initReveal();
+  initParallax();
+  initPetals();
+})();
