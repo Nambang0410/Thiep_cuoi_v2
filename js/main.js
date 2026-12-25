@@ -115,7 +115,6 @@
   }
 
   function initGiftModal() {
-
     const customEnvImg = document.getElementById("giftEnvelopeCustomImg");
     const svgEnvs = Array.from(document.querySelectorAll(".gift-env"));
     if (customEnvImg) {
@@ -128,22 +127,25 @@
         svgEnvs.forEach((svg) => svg.classList.remove("hidden"));
       });
     }
+
     const giftsCfg = cfg?.gifts || {};
     const footerBtn = document.getElementById("footerGiftBtn");
+    const floatingGiftBtn = document.getElementById("floatingGiftBtn");
     const modal = document.getElementById("giftModal");
     const closeBtn = document.getElementById("giftCloseBtn");
     const panelsEl = document.getElementById("giftPanels");
     const titleEl = document.getElementById("giftModalTitle");
     const tabs = Array.from(document.querySelectorAll(".gift-tab"));
 
-    if (!footerBtn || !modal || !panelsEl) return;
+    if (!modal || !panelsEl || (!footerBtn && !floatingGiftBtn)) return;
 
     if (giftsCfg.enabled === false) {
-      footerBtn.classList.add("hidden");
+      footerBtn?.classList.add("hidden");
+      floatingGiftBtn?.classList.add("hidden");
       return;
     }
 
-    const btnLabelEl = footerBtn.querySelector("span:last-child");
+    const btnLabelEl = footerBtn?.querySelector("span:last-child");
     if (btnLabelEl && giftsCfg.sectionButtonLabel) btnLabelEl.textContent = giftsCfg.sectionButtonLabel;
     if (titleEl && giftsCfg.modalTitle) titleEl.textContent = giftsCfg.modalTitle;
 
@@ -249,7 +251,10 @@
       tab.addEventListener("click", () => setActiveTab(tab.dataset.giftTab));
     });
 
-    const openModal = (preferredKey = "groom") => {
+    let lastTriggerBtn = null;
+
+    const openModal = (preferredKey = "groom", triggerBtn = null) => {
+      lastTriggerBtn = triggerBtn || footerBtn || floatingGiftBtn;
       setActiveTab(preferredKey);
       modal.hidden = false;
       document.body.style.overflow = "hidden";
@@ -259,10 +264,11 @@
     const closeModal = () => {
       modal.hidden = true;
       document.body.style.overflow = "";
-      footerBtn.focus();
+      lastTriggerBtn?.focus();
     };
 
-    footerBtn.addEventListener("click", () => openModal("groom"));
+    footerBtn?.addEventListener("click", () => openModal("groom", footerBtn));
+    floatingGiftBtn?.addEventListener("click", () => openModal("groom", floatingGiftBtn));
     closeBtn?.addEventListener("click", closeModal);
     modal.addEventListener("click", (e) => {
       if (e.target === modal) closeModal();
@@ -329,8 +335,8 @@
   function initBackgroundMusic() {
     const audioCfg = cfg?.audio || {};
     const btn = document.getElementById("musicToggleBtn");
+    const openBtn = document.getElementById("openInvitationBtn");
     const labelEl = document.getElementById("musicToggleLabel");
-    const iconEl = document.getElementById("musicToggleIcon");
 
     if (!btn) return;
 
@@ -342,6 +348,7 @@
     const audio = new Audio(audioCfg.src);
     audio.loop = true;
     audio.preload = "auto";
+    audio.playsInline = true;
 
     const wantsOnByDefault = audioCfg.defaultOn !== false;
     let isPlaying = false;
@@ -349,20 +356,21 @@
     let hasMissingFile = false;
 
     const syncUI = () => {
-      const activeVisual = isPlaying || (wantsOnByDefault && !userMuted && !hasMissingFile);
-      btn.classList.toggle("is-playing", activeVisual);
+      btn.classList.toggle("is-playing", isPlaying);
       btn.setAttribute("aria-pressed", String(isPlaying));
+      btn.setAttribute("aria-label", isPlaying ? "Tắt nhạc nền" : "Bật nhạc nền");
       if (labelEl) labelEl.textContent = isPlaying ? "Tắt nhạc" : "Bật nhạc";
-      if (iconEl) iconEl.textContent = isPlaying ? "❚❚" : "♪";
     };
 
-    const playMusic = async ({ showErrorToast = false } = {}) => {
+    const playMusic = async ({ showErrorToast = false, force = false } = {}) => {
       if (hasMissingFile) {
         if (showErrorToast) {
           window.showWeddingToast?.(`Chưa tìm thấy file nhạc tại ${audioCfg.src}.`, "error");
         }
         return false;
       }
+      if (userMuted && !force) return false;
+
       try {
         await audio.play();
         isPlaying = true;
@@ -373,7 +381,7 @@
         isPlaying = false;
         syncUI();
         if (showErrorToast) {
-          window.showWeddingToast?.("Trình duyệt chặn tự phát, hãy thử bấm lại nút nhạc.", "error");
+          window.showWeddingToast?.("Trình duyệt chặn tự phát, hãy chạm lại vào đĩa nhạc.", "error");
         }
         return false;
       }
@@ -396,22 +404,33 @@
       if (isPlaying) {
         pauseMusic();
       } else {
-        playMusic({ showErrorToast: true });
+        playMusic({ showErrorToast: true, force: true });
       }
     });
+
+    const handleOpenInvitation = () => {
+      if (!isPlaying) {
+        playMusic({ showErrorToast: false, force: true });
+      }
+    };
+
+    openBtn?.addEventListener("click", handleOpenInvitation);
+    openBtn?.addEventListener("touchstart", handleOpenInvitation, { passive: true });
 
     if (wantsOnByDefault) {
       playMusic({ showErrorToast: false });
     }
 
     if (audioCfg.autoplayOnFirstInteraction !== false && wantsOnByDefault) {
-      const unlockOnce = () => {
-        if (!userMuted && !isPlaying && !hasMissingFile) {
-          playMusic({ showErrorToast: false });
-        }
+      const unlockOnce = (e) => {
+        if (userMuted || isPlaying || hasMissingFile) return;
+        if (btn.contains(e.target)) return;
+        playMusic({ showErrorToast: false });
+        document.removeEventListener("pointerdown", unlockOnce, true);
+        document.removeEventListener("keydown", unlockOnce, true);
       };
-      document.addEventListener("pointerdown", unlockOnce, { once: true, passive: true });
-      document.addEventListener("keydown", unlockOnce, { once: true });
+      document.addEventListener("pointerdown", unlockOnce, { capture: true, passive: true });
+      document.addEventListener("keydown", unlockOnce, { capture: true });
     }
 
     syncUI();
