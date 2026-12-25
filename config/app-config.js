@@ -30,32 +30,32 @@ window.WEDDING_CONFIG = Object.freeze({
     {
       src: "assets/images/hero.jpg",
       alt: "Ảnh cưới studio trắng của Hà Thu và Phương Nam",
-      caption: "Khoe nhẫn nè hiiii"
+      caption: ""
     },
     {
       src: "assets/images/gallery/1.jpg",
       alt: "Khoảnh khắc cưới 01 của Hà Thu và Phương Nam",
-      caption: "Nhìn zì zậy iuuuu"
+      caption: ""
     },
     {
       src: "assets/images/gallery/2.jpg",
       alt: "Khoảnh khắc cưới 02 của Hà Thu và Phương Nam",
-      caption: "Iu thương"
+      caption: ""
     },
     {
       src: "assets/images/gallery/3.jpg",
       alt: "Khoảnh khắc cưới 03 của Hà Thu và Phương Nam",
-      caption: "Công chúa nè"
+      caption: ""
     },
     {
       src: "assets/images/gallery/4.jpg",
       alt: "Khoảnh khắc cưới 04 của Hà Thu và Phương Nam",
-      caption: "Nơi có em, chính là nhà. "
+      caption: ""
     },
     {
       src: "assets/images/gallery/5.jpg",
       alt: "Khoảnh khắc cưới 05 của Hà Thu và Phương Nam",
-      caption: "Dâu hào môn =)) "
+      caption: ""
     }
   ],
   // gift: {
@@ -85,11 +85,19 @@ window.WEDDING_CONFIG = Object.freeze({
     bride: {
       label: "QR Cô dâu",
       recipientName: "Nguyễn Thị Hà Thu",
-      bankName: "Vietinbank",
+      bankName: "Vietcombank",
       accountNumber: "1013512434",
       branch: "",
       note: "Phương Nam & Hà Thu mừng cưới",
       qrImageSrc: "assets/images/bride-qr.jpg"
     }
-  }
+  },
+
+  audio: {
+    enabled: true,
+    src: "assets/audio/wedding-bgm.mp3",
+    title: "Nhạc nền đám cưới",
+    defaultOn: true,
+    autoplayOnFirstInteraction: true
+  },
 });

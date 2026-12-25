@@ -326,10 +326,102 @@
     window.setInterval(spawn, 1800);
   }
 
+  function initBackgroundMusic() {
+    const audioCfg = cfg?.audio || {};
+    const btn = document.getElementById("musicToggleBtn");
+    const labelEl = document.getElementById("musicToggleLabel");
+    const iconEl = document.getElementById("musicToggleIcon");
+
+    if (!btn) return;
+
+    if (audioCfg.enabled === false || !audioCfg.src) {
+      btn.classList.add("hidden");
+      return;
+    }
+
+    const audio = new Audio(audioCfg.src);
+    audio.loop = true;
+    audio.preload = "auto";
+
+    const wantsOnByDefault = audioCfg.defaultOn !== false;
+    let isPlaying = false;
+    let userMuted = false;
+    let hasMissingFile = false;
+
+    const syncUI = () => {
+      const activeVisual = isPlaying || (wantsOnByDefault && !userMuted && !hasMissingFile);
+      btn.classList.toggle("is-playing", activeVisual);
+      btn.setAttribute("aria-pressed", String(isPlaying));
+      if (labelEl) labelEl.textContent = isPlaying ? "Tắt nhạc" : "Bật nhạc";
+      if (iconEl) iconEl.textContent = isPlaying ? "❚❚" : "♪";
+    };
+
+    const playMusic = async ({ showErrorToast = false } = {}) => {
+      if (hasMissingFile) {
+        if (showErrorToast) {
+          window.showWeddingToast?.(`Chưa tìm thấy file nhạc tại ${audioCfg.src}.`, "error");
+        }
+        return false;
+      }
+      try {
+        await audio.play();
+        isPlaying = true;
+        userMuted = false;
+        syncUI();
+        return true;
+      } catch {
+        isPlaying = false;
+        syncUI();
+        if (showErrorToast) {
+          window.showWeddingToast?.("Trình duyệt chặn tự phát, hãy thử bấm lại nút nhạc.", "error");
+        }
+        return false;
+      }
+    };
+
+    const pauseMusic = () => {
+      audio.pause();
+      isPlaying = false;
+      userMuted = true;
+      syncUI();
+    };
+
+    audio.addEventListener("error", () => {
+      hasMissingFile = true;
+      isPlaying = false;
+      syncUI();
+    });
+
+    btn.addEventListener("click", () => {
+      if (isPlaying) {
+        pauseMusic();
+      } else {
+        playMusic({ showErrorToast: true });
+      }
+    });
+
+    if (wantsOnByDefault) {
+      playMusic({ showErrorToast: false });
+    }
+
+    if (audioCfg.autoplayOnFirstInteraction !== false && wantsOnByDefault) {
+      const unlockOnce = () => {
+        if (!userMuted && !isPlaying && !hasMissingFile) {
+          playMusic({ showErrorToast: false });
+        }
+      };
+      document.addEventListener("pointerdown", unlockOnce, { once: true, passive: true });
+      document.addEventListener("keydown", unlockOnce, { once: true });
+    }
+
+    syncUI();
+  }
+
   initCeremony();
   initCeremonyCalendar();
   initGiftModal();
   initReveal();
   initParallax();
   initPetals();
+  initBackgroundMusic();
 })();
