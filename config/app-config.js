@@ -100,4 +100,7 @@ window.WEDDING_CONFIG = Object.freeze({
     defaultOn: true,
     autoplayOnFirstInteraction: true
   },
+
+
+  
 });

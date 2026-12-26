@@ -23,6 +23,91 @@
 
   toastClose?.addEventListener("click", hideToast);
 
+  function getGuestNameFromUrl() {
+    const params = new URLSearchParams(window.location.search);
+    const rawName = (params.get("guest") || params.get("to") || "").trim();
+    return rawName ? rawName.slice(0, 80) : "";
+  }
+
+  function initGuestPersonalization() {
+    const safeName = getGuestNameFromUrl();
+    const greetingEl = document.getElementById("guestGreeting");
+    const coverGuestEl = document.getElementById("coverGuestName");
+    const guestInput = document.getElementById("guestName");
+
+    if (!safeName) {
+      if (greetingEl) greetingEl.textContent = "Bạn & Gia đình";
+      return;
+    }
+
+    if (greetingEl) {
+      greetingEl.textContent = safeName;
+      greetingEl.classList.remove("hidden");
+    }
+
+    if (coverGuestEl) {
+      coverGuestEl.textContent = safeName;
+      coverGuestEl.classList.remove("hidden");
+    }
+
+    if (guestInput && !guestInput.value.trim()) {
+      guestInput.value = safeName;
+    }
+  }
+
+  function initGuestLinkBuilder() {
+    const params = new URLSearchParams(window.location.search);
+    const isAdmin = params.get("admin") === "1" || window.location.hash === "#admin";
+    const builder = document.getElementById("guestLinkBuilder");
+    const toggleBtn = document.getElementById("toggleGuestBuilderBtn");
+    const input = document.getElementById("builderGuestInput");
+    const copyBtn = document.getElementById("copyGuestLinkBtn");
+    const openBtn = document.getElementById("openGuestLinkBtn");
+    const preview = document.getElementById("guestLinkPreview");
+
+    if (!builder || !input || !copyBtn || !preview) return;
+
+    const buildUrl = () => {
+      const url = new URL(`${window.location.origin}${window.location.pathname}`);
+      const name = input.value.trim();
+      if (name) {
+        url.searchParams.set("guest", name);
+      }
+      return url.toString();
+    };
+
+    const updatePreview = () => {
+      const shareUrl = buildUrl();
+      preview.textContent = `Link: ${shareUrl}`;
+      if (openBtn) openBtn.href = shareUrl;
+    };
+
+    if (isAdmin) {
+      builder.classList.remove("hidden");
+      toggleBtn?.parentElement?.classList.add("hidden");
+    }
+
+    toggleBtn?.addEventListener("click", () => {
+      builder.classList.toggle("hidden");
+      if (!builder.classList.contains("hidden")) {
+        input.focus();
+      }
+    });
+
+    input.addEventListener("input", updatePreview);
+    updatePreview();
+
+    copyBtn.addEventListener("click", async () => {
+      const shareUrl = buildUrl();
+      try {
+        await navigator.clipboard.writeText(shareUrl);
+        window.showWeddingToast?.("Đã sao chép link mời riêng cho khách.", "success");
+      } catch {
+        window.showWeddingToast?.("Không thể tự sao chép, hãy copy link bên dưới.", "error");
+      }
+    });
+  }
+
   function initCeremony() {
     if (!cfg || !cfg.event) return;
     const { isoStart, durationMinutes, venueName, venueAddress, googleMapsUrl } = cfg.event;
@@ -115,19 +200,6 @@
   }
 
   function initGiftModal() {
-    const customEnvImg = document.getElementById("giftEnvelopeCustomImg");
-    const svgEnvs = Array.from(document.querySelectorAll(".gift-env"));
-    if (customEnvImg) {
-      customEnvImg.addEventListener("load", () => {
-        customEnvImg.classList.remove("hidden");
-        svgEnvs.forEach((svg) => svg.classList.add("hidden"));
-      });
-      customEnvImg.addEventListener("error", () => {
-        customEnvImg.classList.add("hidden");
-        svgEnvs.forEach((svg) => svg.classList.remove("hidden"));
-      });
-    }
-
     const giftsCfg = cfg?.gifts || {};
     const footerBtn = document.getElementById("footerGiftBtn");
     const floatingGiftBtn = document.getElementById("floatingGiftBtn");
@@ -310,7 +382,7 @@
     window.addEventListener(
       "scroll",
       () => {
-        media.style.transform = `translate3d(0, ${Math.min(window.scrollY * 0.18, 90)}px, 0)`;
+        media.style.transform = `translate3d(0, ${Math.min(window.scrollY * 0.12, 60)}px, 0)`;
       },
       { passive: true }
     );
@@ -335,7 +407,6 @@
   function initBackgroundMusic() {
     const audioCfg = cfg?.audio || {};
     const btn = document.getElementById("musicToggleBtn");
-    const openBtn = document.getElementById("openInvitationBtn");
     const labelEl = document.getElementById("musicToggleLabel");
 
     if (!btn) return;
@@ -394,6 +465,12 @@
       syncUI();
     };
 
+    window.weddingAudioControls = {
+      play: () => playMusic({ showErrorToast: false, force: true }),
+      pause: pauseMusic,
+      isPlaying: () => isPlaying
+    };
+
     audio.addEventListener("error", () => {
       hasMissingFile = true;
       isPlaying = false;
@@ -407,15 +484,6 @@
         playMusic({ showErrorToast: true, force: true });
       }
     });
-
-    const handleOpenInvitation = () => {
-      if (!isPlaying) {
-        playMusic({ showErrorToast: false, force: true });
-      }
-    };
-
-    openBtn?.addEventListener("click", handleOpenInvitation);
-    openBtn?.addEventListener("touchstart", handleOpenInvitation, { passive: true });
 
     if (wantsOnByDefault) {
       playMusic({ showErrorToast: false });
@@ -436,6 +504,47 @@
     syncUI();
   }
 
+  function initCoverScreen() {
+    const cover = document.getElementById("coverOverlay");
+    const openBtn = document.getElementById("coverOpenBtn");
+    const coverGuestEl = document.getElementById("coverGuestName");
+
+    if (!cover || !openBtn) {
+      document.body.classList.remove("is-cover-locked");
+      document.body.classList.add("is-invite-entered");
+      return;
+    }
+
+    const guestName = getGuestNameFromUrl();
+    if (guestName && coverGuestEl) {
+      coverGuestEl.textContent = guestName;
+      coverGuestEl.classList.remove("hidden");
+    }
+
+    let opened = false;
+    const unlockCover = () => {
+      if (opened) return;
+      opened = true;
+      cover.classList.add("is-opened");
+      document.body.classList.remove("is-cover-locked");
+      document.body.classList.add("is-invite-entered");
+      document.body.style.overflow = "";
+      window.weddingAudioControls?.play();
+
+      window.setTimeout(() => {
+        cover.hidden = true;
+      }, 650);
+    };
+
+    openBtn.addEventListener("click", unlockCover);
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !opened) unlockCover();
+    });
+  }
+
+  initGuestPersonalization();
+  initGuestLinkBuilder();
   initCeremony();
   initCeremonyCalendar();
   initGiftModal();
@@ -443,4 +552,122 @@
   initParallax();
   initPetals();
   initBackgroundMusic();
+  initCoverScreen();
+})();
+
+(function initStorySlideshow() {
+  const root = document.getElementById('storySlideshow');
+  if (!root) return;
+
+  const slides = Array.from(root.querySelectorAll('.story-slide'));
+  const dotsWrap = root.querySelector('.story-slide-dots');
+  const locationEl = root.querySelector('.story-slide-location');
+  const locationTextEl = root.querySelector('.story-slide-location-text');
+  const counterEl = root.querySelector('.story-slide-counter');
+  const progressBar = root.querySelector('.story-slide-progress-bar');
+  const prevBtn = root.querySelector('.story-slide-prev');
+  const nextBtn = root.querySelector('.story-slide-next');
+  const viewport = root.querySelector('.story-slide-viewport');
+
+  if (!slides.length) return;
+
+  const INTERVAL = Number(root.dataset.interval) || 1000;
+  root.style.setProperty('--slide-duration', `${INTERVAL}ms`);
+
+  let current = 0;
+  let timer = null;
+  let paused = false;
+
+  // Tạo chấm điều hướng
+  const dots = slides.map((_, idx) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'story-slide-dot' + (idx === 0 ? ' is-active' : '');
+    btn.setAttribute('aria-label', `Xem ảnh ${idx + 1}`);
+    btn.addEventListener('click', () => goTo(idx));
+    dotsWrap?.appendChild(btn);
+    return btn;
+  });
+
+  function restartProgress() {
+    if (!progressBar) return;
+    progressBar.classList.remove('is-running');
+    void progressBar.offsetWidth; // reset animation
+    if (!paused) progressBar.classList.add('is-running');
+  }
+
+  function formatNum(n) {
+    return String(n).padStart(2, '0');
+  }
+
+  function goTo(index) {
+    const next = (index + slides.length) % slides.length;
+    if (next === current) return;
+
+    slides[current].classList.remove('is-active');
+    slides[current].classList.add('is-prev');
+    dots[current]?.classList.remove('is-active');
+
+    const prevIndex = current;
+    setTimeout(() => slides[prevIndex].classList.remove('is-prev'), 600);
+
+    current = next;
+    slides[current].classList.add('is-active');
+    dots[current]?.classList.add('is-active');
+
+    if (counterEl) {
+      counterEl.textContent = `${formatNum(current + 1)} / ${formatNum(slides.length)}`;
+    }
+
+    const location = slides[current].dataset.location || '';
+    if (locationEl && locationTextEl) {
+      locationEl.classList.add('is-changing');
+      setTimeout(() => {
+        locationTextEl.textContent = location;
+        locationEl.classList.remove('is-changing');
+      }, 160);
+    }
+
+    restartProgress();
+    scheduleNext();
+  }
+
+  function scheduleNext() {
+    clearTimeout(timer);
+    if (paused) return;
+    timer = setTimeout(() => goTo(current + 1), INTERVAL);
+  }
+
+  prevBtn?.addEventListener('click', () => goTo(current - 1));
+  nextBtn?.addEventListener('click', () => goTo(current + 1));
+
+  // Tạm dừng khi rê chuột để khách đọc địa điểm
+  root.addEventListener('mouseenter', () => {
+    paused = true;
+    clearTimeout(timer);
+    progressBar?.classList.remove('is-running');
+  });
+
+  root.addEventListener('mouseleave', () => {
+    paused = false;
+    restartProgress();
+    scheduleNext();
+  });
+
+  // Hỗ trợ vuốt trên điện thoại
+  let startX = 0;
+  viewport?.addEventListener('touchstart', (e) => {
+    startX = e.touches[0].clientX;
+  }, { passive: true });
+
+  viewport?.addEventListener('touchend', (e) => {
+    const diff = e.changedTouches[0].clientX - startX;
+    if (Math.abs(diff) > 40) {
+      goTo(diff < 0 ? current + 1 : current - 1);
+    }
+  }, { passive: true });
+
+  // Khởi chạy
+  restartProgress();
+  scheduleNext();
 })();
